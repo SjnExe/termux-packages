@@ -9,16 +9,17 @@ TERMUX_PKG_SRCURL="git+https://github.com/HaxeFoundation/haxe"
 TERMUX_PKG_AUTO_UPDATE=true
 # OCaml is not supported for 32-bit architectures.
 TERMUX_PKG_EXCLUDED_ARCHES="arm, i686"
-TERMUX_PKG_DEPENDS="libuv, neko, ocaml, opam, openssl, pcre2, zlib"
+TERMUX_PKG_DEPENDS="libuv, mbedtls, neko, pcre2, zlib"
+TERMUX_PKG_BUILD_DEPENDS="ocaml, opam"
 TERMUX_PKG_BUILD_IN_SRC=true
 
 termux_step_pre_configure() {
 	# Set up OPAM.
-	opam init
-	eval $(opam env)
-	cd $TERMUX_PKG_SRCDIR
-	opam pin add haxe $TERMUX_PKG_SRCDIR --kind=path --no-action
+	opam init --yes --disable-sandboxing
+	eval "$(opam env)"
+	cd "$TERMUX_PKG_SRCDIR" || exit 1
+	opam pin add --yes haxe "$TERMUX_PKG_SRCDIR" --kind=path --no-action
 	# `luv` fails to install for some reason from `libuv`. Use Termux-installed
-	# `libuv to fix it.`
-	LUV_USE_SYSTEM_LIBUV=yes opam install haxe --deps-only
+	# `libuv` to fix it.
+	LUV_USE_SYSTEM_LIBUV=yes opam install --yes haxe --deps-only
 }
