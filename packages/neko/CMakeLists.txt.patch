@@ -1,6 +1,6 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -383,7 +383,10 @@
+@@ -380,7 +380,10 @@
  # compilers
  # nekoc, nekoml, nekotools, and test.n
  
@@ -12,80 +12,3 @@
  	set(set_neko_env set NEKOPATH=${CMAKE_RUNTIME_OUTPUT_DIRECTORY})
  	set(neko_exec $<TARGET_FILE:nekovm>)
  else()
-@@ -419,6 +422,7 @@
- 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/src
- 	)
- endif()
-+add_custom_target(nekoc_nekoml_n DEPENDS ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.n)
- 
- add_custom_command(OUTPUT ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/test.n
- 	COMMAND ${set_neko_env}
-@@ -426,7 +430,7 @@
- 	COMMAND ${CMAKE_COMMAND} -E copy tools/test.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
- 	COMMAND ${CMAKE_COMMAND} -E remove tools/test.n
- 	VERBATIM
--	DEPENDS nekovm std.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.n ${CMAKE_SOURCE_DIR}/src/tools/test.neko
-+	DEPENDS nekovm std.ndll nekoc_nekoml_n ${CMAKE_SOURCE_DIR}/src/tools/test.neko
- 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/src
- )
- add_custom_target(test.n ALL DEPENDS ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/test.n)
-@@ -437,9 +441,10 @@
- 	COMMAND ${CMAKE_COMMAND} -E copy tools/nekoboot.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
- 	# COMMAND ${CMAKE_COMMAND} -E remove tools/nekoboot.n
- 	VERBATIM
--	DEPENDS nekovm std.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.n ${CMAKE_SOURCE_DIR}/src/tools/nekoboot.neko
-+	DEPENDS nekovm std.ndll nekoc_nekoml_n ${CMAKE_SOURCE_DIR}/src/tools/nekoboot.neko
- 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/src
- )
-+add_custom_target(nekoboot_n DEPENDS ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoboot.n)
- 
- file(GLOB nekotools_src
- 	src/tools/*.nml
-@@ -452,9 +457,8 @@
- 	VERBATIM
- 	DEPENDS nekovm std.ndll
- 		${nekotools_src}
--		${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.n
--		${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.n
--		${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoboot.n
-+		nekoc_nekoml_n
-+		nekoboot_n
- 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/src
- )
- 
-@@ -464,7 +468,7 @@
- 	COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.c ${CMAKE_BINARY_DIR}
- 	COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.c
- 	VERBATIM
--	DEPENDS nekovm std.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoboot.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoc.n
-+	DEPENDS nekovm std.ndll nekoboot_n nekoc_nekoml_n
- 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
- )
- add_executable(nekoc ${CMAKE_BINARY_DIR}/nekoc.c)
-@@ -477,7 +481,7 @@
- 		COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.c ${CMAKE_BINARY_DIR}
- 		COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.c
- 		VERBATIM
--		DEPENDS nekovm std.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoboot.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.n
-+		DEPENDS nekovm std.ndll nekoboot_n nekoc_nekoml_n
- 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
- 	)
- 	add_executable(nekoml ${CMAKE_BINARY_DIR}/nekoml.c)
-@@ -490,7 +494,7 @@
- 	COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekotools.c ${CMAKE_BINARY_DIR}
- 	COMMAND ${CMAKE_COMMAND} -E remove ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekotools.c
- 	VERBATIM
--	DEPENDS nekovm std.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoboot.n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekotools.n
-+	DEPENDS nekovm std.ndll nekoboot_n ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekotools.n
- 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
- )
- add_executable(nekotools ${CMAKE_BINARY_DIR}/nekotools.c)
-@@ -503,7 +507,7 @@
- 		COMMAND ${set_neko_env}
- 		COMMAND ${neko_exec} ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.n -nostd neko/Main.nml nekoml/Main.nml ${CORE_NMLS} -pack ${nekoml_std}
- 		VERBATIM
--		DEPENDS zlib.ndll ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/nekoml.n
-+		DEPENDS zlib.ndll nekoc_nekoml_n
- 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/src
- 	)
- 	add_custom_target(nekoml.std ALL DEPENDS ${nekoml_std})

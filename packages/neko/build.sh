@@ -19,13 +19,14 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
 
 termux_step_host_build() {
 	termux_setup_cmake
-	cmake "$TERMUX_PKG_SRCDIR" \
+	termux_setup_ninja
+	cmake -GNinja "$TERMUX_PKG_SRCDIR" \
 		-DWITH_APACHE=OFF \
 		-DWITH_MYSQL=OFF \
 		-DWITH_SQLITE=OFF \
 		-DWITH_SSL=OFF \
 		-DWITH_UI=OFF
-	make -j"$TERMUX_PKG_MAKE_PROCESSES"
+	ninja -j"$TERMUX_PKG_MAKE_PROCESSES"
 }
 
 termux_step_pre_configure() {
