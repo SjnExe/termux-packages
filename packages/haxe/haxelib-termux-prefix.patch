@@ -1,0 +1,16 @@
+--- a/extra/haxelib_src/src/haxelib/client/Main.hx
++++ b/extra/haxelib_src/src/haxelib/client/Main.hx
+@@ -1157,10 +1157,10 @@
+ 		if (IS_WINDOWS)
+ 			return getWindowsDefaultGlobalRepositoryPath();
+ 
+-		return if (FileSystem.exists("/usr/share/haxe")) // for Debian
+-			'/usr/share/haxe/$REPNAME'
++		return if (FileSystem.exists("@TERMUX_PREFIX@/share/haxe")) // for Debian
++			'@TERMUX_PREFIX@/share/haxe/$REPNAME'
+ 		else if (Sys.systemName() == "Mac") // for newer OSX, where /usr/lib is not writable
+ 			'/usr/local/lib/haxe/$REPNAME'
+ 		else
+-			'/usr/lib/haxe/$REPNAME'; // for other unixes
++			'@TERMUX_PREFIX@/lib/haxe/$REPNAME'; // for other unixes
+ 	}
