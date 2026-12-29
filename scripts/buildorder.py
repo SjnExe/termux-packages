@@ -77,6 +77,23 @@ def parse_build_file_excluded_arches(lines):
 
     return set(arches)
 
+def parse_build_file_provides(lines):
+    "Extract virtual packages from TERMUX_PKG_PROVIDES / TERMUX_SUBPKG_PROVIDES."
+    provides = []
+
+    for line in lines:
+        if line.startswith(('TERMUX_PKG_PROVIDES=', 'TERMUX_SUBPKG_PROVIDES=')):
+            provides_string = remove_nl_and_quotes(line.split('PROVIDES=', 1)[1])
+            for entry in provides_string.split(','):
+                entry = entry.strip()
+                if not entry:
+                    continue
+                match = re.match(r'^([\w+.-]+)(?:\s*\(\s*=\s*([^)\s]+)\s*\))?$', entry)
+                if match:
+                    provides.append((match.group(1), match.group(2)))
+
+    return provides
+
 def parse_build_file_variable(lines, var):
     value = None
 
@@ -116,6 +133,7 @@ class TermuxPackage(object):
         self.deps = parse_build_file_dependencies(build_sh)
         self.antideps = parse_build_file_antidependencies(build_sh)
         self.excluded_arches = parse_build_file_excluded_arches(build_sh)
+        self.provides = parse_build_file_provides(build_sh)
         self.only_installing = parse_build_file_variable_bool(build_sh, 'TERMUX_PKG_ONLY_INSTALLING')
         self.separate_subdeps = parse_build_file_variable_bool(build_sh, 'TERMUX_PKG_SEPARATE_SUB_DEPENDS')
         self.accept_dep_scr = parse_build_file_variable_bool(build_sh, 'TERMUX_PKG_ACCEPT_PKG_IN_DEP')
@@ -189,10 +207,12 @@ class TermuxSubPackage:
         self.only_installing = parent.only_installing
         self.accept_dep_scr = parent.accept_dep_scr
         self.excluded_arches = set()
+        self.provides = []
         if not virtual:
             subpackage_sh = read_build_file(subpackage_file_path)
             self.deps |= parse_build_file_dependencies(subpackage_sh)
             self.excluded_arches |= parse_build_file_excluded_arches(subpackage_sh)
+            self.provides = parse_build_file_provides(subpackage_sh)
         self.dir = parent.dir
 
         self.needed_by = set()  # Populated outside constructor, reverse of deps.
@@ -216,26 +236,47 @@ class TermuxSubPackage:
                 result += [dependency_package]
         return unique_everseen(result)
 
-def resolve_package_dependencies(all_packages, pkgs_map):
-    "Resolve alternative dependencies for the target architecture."
+def _pick_provider(providers):
+    "Pick the provider with the highest version, falling back to package name."
+    def key(item):
+        ver, pkg = item
+        if ver is not None:
+            nums = tuple(int(p) if p.isdigit() else 0 for p in re.split(r'[._-]', ver))
+            return (1, nums, pkg.name)
+        return (0, (), pkg.name)
+    return max(providers, key=key)[1].name
+
+def resolve_package_dependencies(all_packages, pkgs_map, provides_map=None):
+    "Resolve alternative and virtual dependencies for the target architecture."
+    provides_map = provides_map or {}
+
+    def resolve_name(name):
+        if name in pkgs_map:
+            return name
+        if name in provides_map:
+            return _pick_provider(provides_map[name])
+        return None
+
     for pkg in all_packages:
         resolved_deps = set()
         for dep in pkg.deps:
             if isinstance(dep, tuple):
-                resolved_dep = next((alt for alt in dep if alt in pkgs_map), None)
+                resolved_dep = next((r for alt in dep if (r := resolve_name(alt)) is not None), None)
                 if not resolved_dep:
                     die('Package %s depends on non-existing package(s) "%s"' % (pkg.name, ' | '.join(dep)))
                 resolved_deps.add(resolved_dep)
             else:
-                if dep not in pkgs_map:
+                resolved_dep = resolve_name(dep)
+                if resolved_dep is None:
                     die('Package %s depends on non-existing package "%s"' % (pkg.name, dep))
-                resolved_deps.add(dep)
+                resolved_deps.add(resolved_dep)
         pkg.deps = resolved_deps
 
 def read_packages_from_directories(directories, fast_build_mode, full_buildmode):
     """Construct a map from package name to TermuxPackage.
     Subpackages are mapped to the parent package if fast_build_mode is false."""
     pkgs_map = {}
+    provides_map = {}
     all_packages = []
 
     if full_buildmode:
@@ -261,6 +302,8 @@ def read_packages_from_directories(directories, fast_build_mode, full_buildmode)
                 else:
                     pkgs_map[new_package.name] = new_package
                 all_packages.append(new_package)
+                for prov_name, prov_ver in new_package.provides:
+                    provides_map.setdefault(prov_name, []).append((prov_ver, new_package))
 
                 for subpkg in new_package.subpkgs:
                     if termux_arch in subpkg.excluded_arches:
@@ -269,11 +312,15 @@ def read_packages_from_directories(directories, fast_build_mode, full_buildmode)
                         die('Duplicated package: ' + subpkg.name)
                     elif fast_build_mode:
                         pkgs_map[subpkg.name] = subpkg
+                        target_pkg = subpkg
                     else:
                         pkgs_map[subpkg.name] = new_package
+                        target_pkg = new_package
                     all_packages.append(subpkg)
+                    for prov_name, prov_ver in subpkg.provides:
+                        provides_map.setdefault(prov_name, []).append((prov_ver, target_pkg))
 
-    resolve_package_dependencies(all_packages, pkgs_map)
+    resolve_package_dependencies(all_packages, pkgs_map, provides_map)
 
     for pkg in all_packages:
         for dependency_name in pkg.deps:
