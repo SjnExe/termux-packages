@@ -4,6 +4,7 @@ TERMUX_PKG_REPOLOGY_METADATA_CATEGORY="Databases"
 TERMUX_PKG_LICENSE="Apache-2.0"
 TERMUX_PKG_MAINTAINER="Gouranga Das Samrat <gouranga.das.khulna@gmail.com>"
 TERMUX_PKG_VERSION="26.3.1"
+TERMUX_PKG_REVISION=1
 
 # Built from four source trees: dbeaver, dbeaver-common (parent POM),
 # datadam-api (API module required by product/aggregate/pom.xml since 26.2.1)
@@ -35,8 +36,9 @@ TERMUX_PKG_SHA256=(
 TERMUX_PKG_AUTO_UPDATE=true
 
 # Upstream bundles JDK 25; Java 21 is the minimum.
-TERMUX_PKG_DEPENDS="at-spi2-core, gtk3, libcairo, libx11, libxtst, openjdk-25"
-TERMUX_PKG_RECOMMENDS="openjdk-25-x"
+TERMUX_PKG_DEPENDS="at-spi2-core, gtk3, libcairo, libx11, libxtst, java-runtime (>= 21)"
+TERMUX_PKG_BUILD_DEPENDS="openjdk-25"
+TERMUX_PKG_RECOMMENDS="java-runtime-x (>= 21)"
 TERMUX_PKG_SUGGESTS="termux-x11-nightly"
 
 # Eclipse only ships SWT/GTK for 64-bit CPUs.
@@ -195,7 +197,7 @@ termux_step_make_install() {
 	set +f
 
 	# /tmp does not exist on Android.
-	exec "$_JAVA_TARGET_HOME/bin/java" \$VMARGS \\
+	exec java \$VMARGS \\
 		-Dswt.library.path="\$DBEAVER_HOME/swt" \\
 		-Djava.io.tmpdir="\${TMPDIR:-$TERMUX_PREFIX/tmp}" \\
 		-jar "\$LAUNCHER_JAR" "\$@"

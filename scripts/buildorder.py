@@ -61,6 +61,22 @@ def parse_build_file_dependencies(lines):
     "Extract the dependencies of a build.sh or *.subpackage.sh file."
     return parse_build_file_dependencies_with_vars(lines, ('TERMUX_PKG_DEPENDS', 'TERMUX_PKG_BUILD_DEPENDS', 'TERMUX_SUBPKG_DEPENDS', 'TERMUX_PKG_DEVPACKAGE_DEPENDS'))
 
+def parse_build_file_dep_constraints(lines):
+    "Extract version constraints {name: [(op, ver), ...]} from dependency variables."
+    vars = ('TERMUX_PKG_DEPENDS', 'TERMUX_PKG_BUILD_DEPENDS', 'TERMUX_SUBPKG_DEPENDS', 'TERMUX_PKG_DEVPACKAGE_DEPENDS')
+    constraints = {}
+    for line in lines:
+        if line.startswith(vars):
+            deps_str = remove_nl_and_quotes(line.split('DEPENDS=', 1)[1])
+            for entry in deps_str.split(','):
+                entry = entry.strip()
+                if not entry or '|' in entry:
+                    continue
+                match = re.match(r'^([\w+.-]+)\s*\(\s*(>=|<=|>>|<<|>|<|=)\s*([^)\s]+)\s*\)$', entry)
+                if match:
+                    constraints.setdefault(match.group(1), []).append((match.group(2), match.group(3)))
+    return constraints
+
 def parse_build_file_antidependencies(lines):
     "Extract the antidependencies of a build.sh file."
     return parse_build_file_dependencies_with_vars(lines, 'TERMUX_PKG_ANTI_BUILD_DEPENDS')
@@ -131,6 +147,7 @@ class TermuxPackage(object):
 
         build_sh = read_build_file(build_sh_path)
         self.deps = parse_build_file_dependencies(build_sh)
+        self.dep_constraints = parse_build_file_dep_constraints(build_sh)
         self.antideps = parse_build_file_antidependencies(build_sh)
         self.excluded_arches = parse_build_file_excluded_arches(build_sh)
         self.provides = parse_build_file_provides(build_sh)
@@ -208,9 +225,11 @@ class TermuxSubPackage:
         self.accept_dep_scr = parent.accept_dep_scr
         self.excluded_arches = set()
         self.provides = []
+        self.dep_constraints = {}
         if not virtual:
             subpackage_sh = read_build_file(subpackage_file_path)
             self.deps |= parse_build_file_dependencies(subpackage_sh)
+            self.dep_constraints = parse_build_file_dep_constraints(subpackage_sh)
             self.excluded_arches |= parse_build_file_excluded_arches(subpackage_sh)
             self.provides = parse_build_file_provides(subpackage_sh)
         self.dir = parent.dir
@@ -236,13 +255,38 @@ class TermuxSubPackage:
                 result += [dependency_package]
         return unique_everseen(result)
 
-def _pick_provider(providers):
-    "Pick the provider with the highest version, falling back to package name."
+def _ver_tuple(ver):
+    return tuple(int(p) if p.isdigit() else 0 for p in re.split(r'[._-]', ver))
+
+def _matches_constraint(prov_ver, op, req_ver):
+    if prov_ver is None:
+        return False
+    a, b = _ver_tuple(prov_ver), _ver_tuple(req_ver)
+    if op == '=':
+        return a == b
+    if op == '>=':
+        return a >= b
+    if op == '<=':
+        return a <= b
+    if op in ('>>', '>'):
+        return a > b
+    if op in ('<<', '<'):
+        return a < b
+    return False
+
+def _pick_provider(providers, constraints=None):
+    "Pick the provider with the highest version matching all constraints."
+    if constraints:
+        providers = [
+            item for item in providers
+            if all(_matches_constraint(item[0], op, req) for op, req in constraints)
+        ]
+        if not providers:
+            return None
     def key(item):
         ver, pkg = item
         if ver is not None:
-            nums = tuple(int(p) if p.isdigit() else 0 for p in re.split(r'[._-]', ver))
-            return (1, nums, pkg.name)
+            return (1, _ver_tuple(ver), pkg.name)
         return (0, (), pkg.name)
     return max(providers, key=key)[1].name
 
@@ -250,11 +294,11 @@ def resolve_package_dependencies(all_packages, pkgs_map, provides_map=None):
     "Resolve alternative and virtual dependencies for the target architecture."
     provides_map = provides_map or {}
 
-    def resolve_name(name):
+    def resolve_name(name, constraints=None):
         if name in pkgs_map:
             return name
         if name in provides_map:
-            return _pick_provider(provides_map[name])
+            return _pick_provider(provides_map[name], constraints)
         return None
 
     for pkg in all_packages:
@@ -266,7 +310,7 @@ def resolve_package_dependencies(all_packages, pkgs_map, provides_map=None):
                     die('Package %s depends on non-existing package(s) "%s"' % (pkg.name, ' | '.join(dep)))
                 resolved_deps.add(resolved_dep)
             else:
-                resolved_dep = resolve_name(dep)
+                resolved_dep = resolve_name(dep, pkg.dep_constraints.get(dep))
                 if resolved_dep is None:
                     die('Package %s depends on non-existing package "%s"' % (pkg.name, dep))
                 resolved_deps.add(resolved_dep)
